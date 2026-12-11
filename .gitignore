@@ -54,3 +54,7 @@ hf-token.txt
 # python
 __pycache__/
 *.pyc
+
+# local tokens
+token.txt
+*.token
