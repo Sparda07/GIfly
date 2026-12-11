@@ -6,6 +6,7 @@ export const env = createEnv({
   server: {
     DATABASE_URL: z.string().url(),
     CLERK_SECRET_KEY: z.string(),
+    WORKER_URL: z.string().url().optional(),
     WORKER_SECRET: z.string().min(16).optional(),
   },
   experimental__runtimeEnv: process.env,

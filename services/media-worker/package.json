@@ -1,12 +1,11 @@
 {
-  "name": "youtube-resolver",
+  "name": "gifly-media-worker",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "tsx src/server.ts"
   },
   "dependencies": {
-    "tsx": "^4.23.15",
-    "youtubei.js": "^18.2.0"
+    "tsx": "^4.23.15"
   }
 }
