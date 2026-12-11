@@ -77,7 +77,7 @@ export default function Downloader() {
               setUrl(e.target.value);
               if (state.kind !== "loading") setState({ kind: "idle" });
             }}
-            placeholder="Paste a YouTube, Facebook, Instagram or X link"
+            placeholder="Paste a video link here"
             className="h-12 w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-zinc-400"
           />
           {url ? (
@@ -123,7 +123,7 @@ export default function Downloader() {
             key={p}
             className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
               detected === p
-                ? "border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300"
+                ? "border-fuchsia-400 bg-fuchsia-100 text-fuchsia-800 dark:border-fuchsia-500/50 dark:bg-fuchsia-500/15 dark:text-fuchsia-300"
                 : "border-zinc-900/10 text-zinc-500 dark:border-white/10"
             }`}
           >
