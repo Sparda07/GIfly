@@ -1,0 +1,5 @@
+# Docker/Caddy/shell files must keep LF endings on Linux servers
+Dockerfile text eol=lf
+Caddyfile text eol=lf
+*.yml text eol=lf
+*.sh text eol=lf
