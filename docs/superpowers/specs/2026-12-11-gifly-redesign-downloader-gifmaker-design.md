@@ -186,6 +186,8 @@ GIFLY একটা ফ্রি consumer সাইট। এখন সাইট�
 - test framework। সুপারিশ: `vitest`, pure logic-এর জন্য (platform detect, token sign/verify, crop math, ffmpeg args)।
 - worker-এর ফাইল কাঠামো।
 
-## খোলা প্রশ্ন (মালিকের)
+## হোস্টিং সিদ্ধান্ত (মালিকের)
 
-- Worker কোথায় চলবে? Fly-এ কার্ড যোগ করা, Oracle Always Free, নাকি নিজের PC। কোড সবগুলোর জন্য একই। শুধু deploy-এর ধাপ আলাদা।
+- Worker চলবে **Oracle Cloud Always Free VM**-এ (Docker)। অ্যাকাউন্ট খোলা আর VM বানানো মালিক নিজে করবেন। repo-তে ধাপে ধাপে নির্দেশনা থাকবে: `services/media-worker/DEPLOY-ORACLE.md`। এর মধ্যে HTTPS-এর জন্য ফ্রি Caddy + sslip.io ডোমেইনের ব্যবস্থাও থাকবে।
+- YouTube block হলে বিকল্প হিসেবে একই কোড নিজের PC-তে চালানোর নির্দেশনাও থাকবে।
+- `fly.toml` মুছে ফেলা হবে।
