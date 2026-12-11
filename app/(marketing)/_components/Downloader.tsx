@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { ArrowDownToLine, ClipboardPaste, Loader2, Link2, X } from "lucide-react";
 
-import { downloadHref, fetchVideo, type FetchedVideo } from "@/lib/download/client";
+import { downloadHref, fetchVideo, getTicket, type FetchedVideo } from "@/lib/download/client";
+import { isTicketFresh } from "@/lib/download/freshness";
 import { formatDuration } from "@/lib/format";
 import { detectPlatform, PLATFORM_LABELS, type Platform } from "@/lib/platform/detect";
 
@@ -181,7 +182,19 @@ export default function Downloader() {
                 href={downloadHref(state.video.ticket, state.quality)}
                 download
                 rel="nofollow"
-                onClick={() => setStarted(true)}
+                onClick={async (e) => {
+                  setStarted(true);
+                  if (isTicketFresh(state.video.ticket.token)) return;
+                  // The page sat open too long: get a fresh link instead of hitting an expired one.
+                  e.preventDefault();
+                  try {
+                    const ticket = await getTicket(state.video.ticket.url);
+                    setState({ ...state, video: { ...state.video, ticket } });
+                    window.location.href = downloadHref(ticket, state.quality);
+                  } catch (error) {
+                    setState({ kind: "error", message: (error as Error).message });
+                  }
+                }}
                 className="mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-zinc-700 sm:self-start dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
               >
                 <ArrowDownToLine className="size-4" aria-hidden /> Download MP4 · {state.quality}p

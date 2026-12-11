@@ -1,11 +1,22 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import type { ServerResponse } from "node:http";
 
+import { createSlots } from "./limits";
 import { friendlyError, pickQualities } from "./util";
 
 const YTDLP = process.env.YTDLP_PATH || "yt-dlp";
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
-const BASE_ARGS = ["--no-playlist", "--playlist-items", "1", "--no-warnings", "--js-runtimes", "node"];
+export const BASE_ARGS = [
+  "--no-playlist",
+  "--playlist-items", "1",
+  "--no-warnings",
+  "--js-runtimes", "node",
+  // Only real site extractors: the generic one would fetch any URL a redirect points to (SSRF).
+  "--use-extractors", "default,-generic",
+];
+
+// Each yt-dlp run is a ~100 MB Python process; cap how many run at once on a small VM.
+const ytdlpSlots = createSlots(Number(process.env.MAX_CONCURRENT_YTDLP ?? 4));
 
 export type VideoInfo = {
   title: string;
@@ -14,7 +25,7 @@ export type VideoInfo = {
   qualities: number[];
 };
 
-type RawFormat = { height?: number | null; vcodec?: string | null };
+type RawFormat = { width?: number | null; height?: number | null; vcodec?: string | null };
 type RawInfo = {
   _type?: string;
   title?: string;
@@ -26,17 +37,12 @@ type RawInfo = {
   entries?: RawInfo[];
 };
 
-/** Prefer H.264 + AAC (plays everywhere), then anything at or below the height. */
-export function formatSelector(height: number): string {
-  const h = `[height<=${height}]`;
-  return [
-    `bv*${h}[vcodec^=avc1]+ba[ext=m4a]`,
-    `bv*${h}[ext=mp4]+ba[ext=m4a]`,
-    `b${h}[ext=mp4]`,
-    `bv*${h}+ba`,
-    `b${h}`,
-    "b",
-  ].join("/");
+/**
+ * Best video+audio whose shorter side is at most `height` (so portrait videos work too),
+ * preferring H.264 + AAC because they play everywhere.
+ */
+export function selectionArgs(height: number): string[] {
+  return ["-f", "bv*+ba/b", "-S", `res:${height},vcodec:h264,acodec:aac`];
 }
 
 export function parseInfo(raw: RawInfo): VideoInfo {
@@ -79,7 +85,7 @@ export function extractStreams(raw: RawSelection): Stream[] {
   const item = raw.entries?.[0] ?? raw;
   const parts = item.requested_formats?.length ? item.requested_formats : [item];
   const streams = parts
-    .filter((p): p is RawStream & { url: string } => typeof p.url === "string" && p.url.length > 0)
+    .filter((p): p is RawStream & { url: string } => typeof p.url === "string" && /^https?:\/\//i.test(p.url))
     .map((p) => ({ url: p.url, headers: p.http_headers ?? {} }));
 
   if (streams.length === 0) throw new Error("No downloadable stream was found.");
@@ -91,7 +97,11 @@ export function ffmpegArgs(streams: Stream[]): string[] {
     const headers = Object.entries(s.headers)
       .map(([k, v]) => `${k}: ${v}\r\n`)
       .join("");
-    return [...(headers ? ["-headers", headers] : []), "-i", s.url];
+    return [
+      "-protocol_whitelist", "https,http,tls,tcp,crypto,hls",
+      ...(headers ? ["-headers", headers] : []),
+      "-i", s.url,
+    ];
   });
   const maps =
     streams.length > 1
@@ -108,9 +118,12 @@ export function ffmpegArgs(streams: Stream[]): string[] {
   ];
 }
 
-function run(cmd: string, args: string[], timeoutMs: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args);
+function run(cmd: string, args: string[], timeoutMs: number, signal?: AbortSignal): Promise<string> {
+  if (!ytdlpSlots.acquire()) {
+    return Promise.reject(new Error("The server is busy. Please try again in a minute."));
+  }
+  return new Promise<string>((resolve, reject) => {
+    const child = spawn(cmd, args, { signal });
     let out = "";
     let err = "";
     const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
@@ -118,7 +131,7 @@ function run(cmd: string, args: string[], timeoutMs: number): Promise<string> {
     child.stderr.on("data", (d) => (err = (err + d).slice(-4000)));
     child.on("error", (e) => {
       clearTimeout(timer);
-      reject(new Error(`${cmd} could not start: ${e.message}`));
+      reject(new Error(e.name === "AbortError" ? "Cancelled." : `${cmd} could not start: ${e.message}`));
     });
     child.on("close", (code) => {
       clearTimeout(timer);
@@ -126,61 +139,103 @@ function run(cmd: string, args: string[], timeoutMs: number): Promise<string> {
       console.error(`${cmd} failed:`, err.slice(-500));
       reject(new Error(friendlyError(err)));
     });
-  });
+  }).finally(() => ytdlpSlots.release());
 }
 
+export type DownloadDeps = {
+  /** Picks the stream URL(s) for the requested quality. */
+  resolve: (url: string, height: number, signal: AbortSignal) => Promise<Stream[]>;
+  spawnFfmpeg: (args: string[]) => ChildProcessWithoutNullStreams;
+  /** Sends an error before any video bytes were sent (JSON or an HTML page). */
+  sendError?: (status: number, message: string) => void;
+};
+
+const defaultDeps: DownloadDeps = {
+  resolve: async (url, height, signal) => {
+    const out = await run(YTDLP, ["-J", ...BASE_ARGS, ...selectionArgs(height), url], 45_000, signal);
+    return extractStreams(JSON.parse(out) as RawSelection);
+  },
+  spawnFfmpeg: (args) => spawn(FFMPEG, args),
+};
+
 /**
- * yt-dlp picks the stream URLs, ffmpeg fetches them and remuxes into a
- * fragmented MP4 written straight to the HTTP response (no temp files).
+ * yt-dlp picks the stream URLs, ffmpeg fetches them and remuxes into a fragmented MP4
+ * written straight to the HTTP response (no temp files). Every child process is killed
+ * as soon as the browser goes away, and `onDone` runs exactly once.
  */
 export async function streamDownload(
   url: string,
   height: number,
   res: ServerResponse,
   headers: Record<string, string>,
-  onDone: () => void
+  onDone: () => void,
+  deps: Partial<DownloadDeps> = {}
 ) {
+  const { resolve, spawnFfmpeg } = { ...defaultDeps, ...deps };
+  const sendError =
+    deps.sendError ??
+    ((status: number, message: string) => {
+      res.writeHead(status, { "Content-Type": "application/json", ...corsOnly(headers) });
+      res.end(JSON.stringify({ error: message }));
+    });
+
+  const abort = new AbortController();
+  let ffmpeg: ChildProcessWithoutNullStreams | null = null;
   let finished = false;
   const finish = () => {
     if (finished) return;
     finished = true;
     onDone();
   };
-  res.on("close", finish);
+
+  // Registered before any await, so an early cancel is never missed.
+  res.on("close", () => {
+    abort.abort();
+    ffmpeg?.kill("SIGKILL");
+    finish();
+  });
 
   let streams: Stream[];
   try {
-    const out = await run(YTDLP, ["-J", ...BASE_ARGS, "-f", formatSelector(height), url], 45_000);
-    streams = extractStreams(JSON.parse(out) as RawSelection);
+    streams = await resolve(url, height, abort.signal);
   } catch (error) {
-    res.writeHead(422, { "Content-Type": "application/json", ...corsOnly(headers) });
-    res.end(JSON.stringify({ error: (error as Error).message }));
+    if (!res.destroyed && !res.headersSent) sendError(422, (error as Error).message);
     return finish();
   }
+  if (abort.signal.aborted || res.destroyed) return finish();
 
-  const ffmpeg = spawn(FFMPEG, ffmpegArgs(streams));
+  const child = spawnFfmpeg(ffmpegArgs(streams));
+  ffmpeg = child;
   let ffmpegErr = "";
-  ffmpeg.stderr.on("data", (d) => (ffmpegErr = (ffmpegErr + d).slice(-4000)));
-  ffmpeg.on("error", (e) => (ffmpegErr += e.message));
-
-  ffmpeg.stdout.once("data", (first) => {
-    res.writeHead(200, headers);
-    res.write(first);
-    ffmpeg.stdout.pipe(res);
-  });
-
-  ffmpeg.on("close", () => {
+  let ended = false;
+  const end = (code: number | null) => {
+    if (ended) return;
+    ended = true;
     if (!res.headersSent) {
       console.error("ffmpeg failed:", ffmpegErr.slice(-500));
-      res.writeHead(422, { "Content-Type": "application/json", ...corsOnly(headers) });
-      res.end(JSON.stringify({ error: "We couldn't prepare this video. Please try another quality." }));
+      if (!res.destroyed) sendError(422, "We couldn't prepare this video. Please try another quality.");
+    } else if (code !== 0) {
+      // Abort the transfer so the browser marks the download as failed instead of "complete".
+      console.error("ffmpeg stopped mid-download:", ffmpegErr.slice(-500));
+      res.destroy();
     } else {
       res.end();
     }
     finish();
-  });
+  };
 
-  res.on("close", () => ffmpeg.kill("SIGKILL"));
+  child.stderr.on("data", (d) => (ffmpegErr = (ffmpegErr + d).slice(-4000)));
+  child.on("error", (e) => {
+    ffmpegErr += e.message;
+    end(1);
+  });
+  child.stdout.once("data", (first) => {
+    if (res.destroyed) return void child.kill("SIGKILL");
+    res.writeHead(200, headers);
+    res.write(first);
+    child.stdout.pipe(res);
+  });
+  child.on("close", (code) => end(code));
 }
 
 function corsOnly(headers: Record<string, string>) {

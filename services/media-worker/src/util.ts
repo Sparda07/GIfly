@@ -1,30 +1,67 @@
 const RUNGS = [1080, 720, 480, 360] as const;
 
-type Format = { height?: number | null; vcodec?: string | null };
+type Format = { width?: number | null; height?: number | null; vcodec?: string | null };
 
-/** Quality options to offer: every rung up to the best video height. */
+/**
+ * Quality options to offer: every rung up to the best video resolution.
+ * "720p" means the shorter side, so portrait Shorts/Reels are ranked like landscape video.
+ */
 export function pickQualities(formats: Format[]): number[] {
-  const heights = formats
-    .filter((f) => f.vcodec !== "none" && typeof f.height === "number" && f.height > 0)
-    .map((f) => f.height as number);
+  const video = formats.filter((f) => f.vcodec !== "none");
+  const sizes = video
+    .filter((f) => typeof f.height === "number" && f.height > 0)
+    .map((f) => (typeof f.width === "number" && f.width > 0 ? Math.min(f.width, f.height!) : f.height!));
 
-  if (heights.length === 0) return [];
+  if (sizes.length === 0) {
+    // Some Facebook/Instagram formats carry no size info but still download fine.
+    return video.some((f) => f.vcodec) ? [360] : [];
+  }
 
-  const max = Math.max(...heights);
+  const max = Math.max(...sizes);
   const offered = RUNGS.filter((rung) => rung <= max);
   return offered.length > 0 ? [...offered] : [360];
 }
 
 /** A filename that is safe on Windows, macOS, Android and iOS. */
 export function safeFilename(title: string | undefined): string {
-  const cleaned = (title ?? "")
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 80)
+  const cleaned = Array.from(
+    (title ?? "")
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  )
+    .slice(0, 80) // by code point, so emoji are never cut in half
+    .join("")
+    .replace(/[\ud800-\udfff]/g, "") // drop any lone surrogate from the source title
     .trim();
 
   return `${cleaned || "gifly-video"}.mp4`;
+}
+
+/** RFC 6266 header with an ASCII fallback and a UTF-8 name for modern browsers. */
+export function contentDisposition(title: string | undefined): string {
+  const name = safeFilename(title);
+  const ascii = name.replace(/[^\x20-\x7e]/g, "_");
+  const utf8 = encodeURIComponent(name).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`;
+}
+
+/** True when the request is a normal page navigation (e.g. clicking a download link). */
+export function wantsHtml(headers: { accept?: string; "sec-fetch-dest"?: string }): boolean {
+  return headers["sec-fetch-dest"] === "document" || (headers.accept ?? "").includes("text/html");
+}
+
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** A small page shown instead of raw JSON when a download link fails. */
+export function errorPage(message: string): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Download failed · GIFLY</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#0b0a0f;color:#f4f4f5}main{max-width:28rem;padding:2rem;text-align:center}p{color:#a1a1aa;line-height:1.6}button{margin-top:1rem;padding:.75rem 1.25rem;border:0;border-radius:.75rem;background:#fff;color:#18181b;font-weight:600;cursor:pointer}</style></head>
+<body><main><h1>Download failed</h1><p>${escapeHtml(message)}</p><button onclick="history.back()">Go back</button></main></body></html>`;
 }
 
 const ALLOWED_DOMAINS = [

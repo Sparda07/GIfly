@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractStreams, ffmpegArgs, formatSelector, parseInfo } from "./ytdlp";
-
-describe("formatSelector", () => {
-  it("prefers h264 + m4a under the requested height, with fallbacks", () => {
-    const s = formatSelector(720);
-    expect(s.startsWith("bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]")).toBe(true);
-    expect(s.endsWith("/b")).toBe(true);
-  });
-});
+import { extractStreams, ffmpegArgs, parseInfo } from "./ytdlp";
 
 describe("parseInfo", () => {
   it("reads title, thumbnail, duration and qualities", () => {
@@ -69,7 +61,9 @@ describe("ffmpegArgs", () => {
     ]);
     expect(args).toEqual([
       "-hide_banner", "-loglevel", "error",
+      "-protocol_whitelist", "https,http,tls,tcp,crypto,hls",
       "-headers", "User-Agent: UA\r\n", "-i", "https://v",
+      "-protocol_whitelist", "https,http,tls,tcp,crypto,hls",
       "-i", "https://a",
       "-map", "0:v:0", "-map", "1:a:0",
       "-c", "copy",
