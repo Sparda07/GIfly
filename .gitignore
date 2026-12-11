@@ -43,3 +43,10 @@ next-env.d.ts
 
 !.env.example
 .superpowers/
+
+# Hugging Face deploy (secrets)
+.hf-token
+hf-token.txt
+.hf_token
+.worker-secret
+.worker-url

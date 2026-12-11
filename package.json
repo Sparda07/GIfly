@@ -11,7 +11,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "test": "vitest run",
-    "vendor:ffmpeg": "node scripts/vendor-ffmpeg.mjs"
+    "vendor:ffmpeg": "node scripts/vendor-ffmpeg.mjs",
+    "deploy:hf": "node scripts/deploy-hf.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.14",
@@ -29,6 +30,7 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@huggingface/hub": "^2.18.1",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
