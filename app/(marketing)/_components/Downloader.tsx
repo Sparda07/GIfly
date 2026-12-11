@@ -1,0 +1,200 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { ArrowDownToLine, ClipboardPaste, Loader2, Link2, X } from "lucide-react";
+
+import { downloadHref, fetchVideo, type FetchedVideo } from "@/lib/download/client";
+import { formatDuration } from "@/lib/format";
+import { detectPlatform, PLATFORM_LABELS, type Platform } from "@/lib/platform/detect";
+
+type State =
+  | { kind: "idle" }
+  | { kind: "loading" }
+  | { kind: "ready"; video: FetchedVideo; quality: number }
+  | { kind: "error"; message: string };
+
+const PLATFORMS = Object.keys(PLATFORM_LABELS) as Platform[];
+
+export default function Downloader() {
+  const [url, setUrl] = useState("");
+  const [state, setState] = useState<State>({ kind: "idle" });
+  const [started, setStarted] = useState(false);
+  const detected = detectPlatform(url);
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
+    if (state.kind === "loading") return;
+
+    if (!detected) {
+      setState({
+        kind: "error",
+        message: url.trim()
+          ? "This link isn't supported. Try YouTube, Facebook, Instagram or X."
+          : "Paste a video link first.",
+      });
+      return;
+    }
+
+    setState({ kind: "loading" });
+    setStarted(false);
+    try {
+      const video = await fetchVideo(url);
+      if (video.qualities.length === 0) throw new Error("No downloadable video was found at this link.");
+      setState({ kind: "ready", video, quality: video.qualities[0] });
+    } catch (error) {
+      setState({ kind: "error", message: (error as Error).message });
+    }
+  }
+
+  async function paste() {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (text) {
+        setUrl(text);
+        setState({ kind: "idle" });
+      }
+    } catch {
+      // Clipboard permission denied: the user can still paste manually.
+    }
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-2xl text-left">
+      <form
+        onSubmit={submit}
+        className="flex flex-col gap-2 rounded-2xl border border-zinc-900/10 bg-white p-2 shadow-xl shadow-zinc-900/5 transition-colors focus-within:border-fuchsia-500/50 sm:flex-row dark:border-white/10 dark:bg-white/[0.04] dark:shadow-black/20"
+      >
+        <label className="flex min-w-0 flex-1 items-center gap-3 px-3">
+          <Link2 className="size-5 shrink-0 text-zinc-400" aria-hidden />
+          <span className="sr-only">Video link</span>
+          <input
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            value={url}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              if (state.kind !== "loading") setState({ kind: "idle" });
+            }}
+            placeholder="Paste a YouTube, Facebook, Instagram or X link"
+            className="h-12 w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-zinc-400"
+          />
+          {url ? (
+            <button
+              type="button"
+              onClick={() => {
+                setUrl("");
+                setState({ kind: "idle" });
+              }}
+              aria-label="Clear link"
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-900/5 hover:text-zinc-700 dark:hover:bg-white/10 dark:hover:text-white"
+            >
+              <X className="size-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={paste}
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-zinc-500 hover:bg-zinc-900/5 hover:text-zinc-800 dark:hover:bg-white/10 dark:hover:text-white"
+            >
+              <ClipboardPaste className="size-4" aria-hidden /> Paste
+            </button>
+          )}
+        </label>
+        <button
+          type="submit"
+          disabled={state.kind === "loading"}
+          className="flex h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-600 px-7 text-[15px] font-semibold text-white shadow-lg shadow-fuchsia-600/25 transition-[filter,opacity] hover:brightness-110 disabled:opacity-70"
+        >
+          {state.kind === "loading" ? (
+            <>
+              <Loader2 className="size-4 animate-spin" aria-hidden /> Fetching…
+            </>
+          ) : (
+            "Download"
+          )}
+        </button>
+      </form>
+
+      <ul className="mt-4 flex flex-wrap justify-center gap-2" aria-label="Supported platforms">
+        {PLATFORMS.map((p) => (
+          <li
+            key={p}
+            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+              detected === p
+                ? "border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300"
+                : "border-zinc-900/10 text-zinc-500 dark:border-white/10"
+            }`}
+          >
+            {PLATFORM_LABELS[p]}
+          </li>
+        ))}
+      </ul>
+
+      <div aria-live="polite">
+        {state.kind === "error" && (
+          <p className="mt-5 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+            {state.message}
+          </p>
+        )}
+
+        {state.kind === "ready" && (
+          <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-zinc-900/10 bg-white p-4 sm:flex-row dark:border-white/10 dark:bg-white/[0.04]">
+            {state.video.thumbnail && (
+              // eslint-disable-next-line @next/next/no-img-element -- remote thumbnails from many hosts; next/image would need a proxy
+              <img
+                src={state.video.thumbnail}
+                alt=""
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={(e) => (e.currentTarget.style.display = "none")}
+                className="aspect-video w-full shrink-0 rounded-xl bg-zinc-200 object-cover sm:w-48 dark:bg-white/5"
+              />
+            )}
+            <div className="flex min-w-0 flex-1 flex-col">
+              <p className="line-clamp-2 font-semibold leading-snug">{state.video.title}</p>
+              {state.video.duration ? (
+                <p className="mt-1 text-sm text-zinc-500">{formatDuration(state.video.duration)}</p>
+              ) : null}
+
+              <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Quality">
+                {state.video.qualities.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    role="radio"
+                    aria-checked={state.quality === q}
+                    onClick={() => setState({ ...state, quality: q })}
+                    className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+                      state.quality === q
+                        ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
+                        : "border-zinc-900/10 hover:border-zinc-900/30 dark:border-white/10 dark:hover:border-white/30"
+                    }`}
+                  >
+                    {q}p
+                  </button>
+                ))}
+              </div>
+
+              <a
+                href={downloadHref(state.video.ticket, state.quality)}
+                download
+                rel="nofollow"
+                onClick={() => setStarted(true)}
+                className="mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-zinc-700 sm:self-start dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+              >
+                <ArrowDownToLine className="size-4" aria-hidden /> Download MP4 · {state.quality}p
+              </a>
+              {started && (
+                <p className="mt-2 text-xs text-zinc-500">
+                  Preparing your file — the download starts in a few seconds. Bigger videos take longer.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

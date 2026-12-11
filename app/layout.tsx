@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Roboto_Flex } from "next/font/google";
-import { ClerkProvider } from "@clerk/nextjs";
 
 import { themeScript } from "@/components/theme/theme-script";
 import "./globals.css";
@@ -29,13 +28,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <ClerkProvider>
-      <html lang="en" className={`${robotoFlex.variable} dark`} suppressHydrationWarning>
-        <head>
-          <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        </head>
-        <body className="flex min-h-dvh flex-col">{children}</body>
-      </html>
-    </ClerkProvider>
+    <html lang="en" className={`${robotoFlex.variable} dark`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body className="flex min-h-dvh flex-col">{children}</body>
+    </html>
   );
 }
