@@ -50,3 +50,7 @@ hf-token.txt
 .hf_token
 .worker-secret
 .worker-url
+
+# python
+__pycache__/
+*.pyc

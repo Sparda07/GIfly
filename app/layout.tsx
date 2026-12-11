@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     template: "%s · GIFLY",
   },
   description:
-    "Download videos from YouTube, Facebook, Instagram and X for free, and turn any clip into a high-quality GIF.",
+    "Download videos from Facebook, Instagram and X for free, and turn any clip into a high-quality GIF.",
 };
 
 export const viewport: Viewport = {

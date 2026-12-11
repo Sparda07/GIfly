@@ -12,7 +12,9 @@
     "db:studio": "drizzle-kit studio",
     "test": "vitest run",
     "vendor:ffmpeg": "node scripts/vendor-ffmpeg.mjs",
-    "deploy:hf": "node scripts/deploy-hf.mjs"
+    "deploy:hf": "node scripts/deploy-hf.mjs",
+    "dev:py": "python scripts/dev-resolve.py",
+    "test:py": "python -m unittest discover -s tests/python"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.14",

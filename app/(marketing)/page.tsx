@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import {
+  ArrowDownToLine,
   ArrowRight,
   Crop,
   Gauge,
@@ -14,15 +15,14 @@ import {
   FacebookIcon,
   InstagramIcon,
   XIcon,
-  YouTubeIcon,
 } from "@/components/site/PlatformIcons";
 import Downloader from "./_components/Downloader";
 
 const features = [
   {
     Icon: Gauge,
-    title: "Up to 1080p",
-    text: "Pick the quality you want. Video and sound are merged into one MP4.",
+    title: "HD quality",
+    text: "Get the best quality the post offers, with video and sound together in one MP4.",
   },
   {
     Icon: Smartphone,
@@ -40,18 +40,17 @@ const steps = [
   {
     n: "1",
     title: "Copy the link",
-    text: "Tap Share → Copy link on YouTube, Facebook, Instagram or X.",
+    text: "Tap Share → Copy link on Facebook, Instagram or X.",
   },
   {
     n: "2",
     title: "Paste & pick quality",
-    text: "Paste it above and choose 1080p, 720p, 480p or 360p.",
+    text: "Paste it above and pick a quality if there's more than one.",
   },
   { n: "3", title: "Save the video", text: "Hit Download MP4. That's it." },
 ];
 
 const tickerWords = [
-  { word: "YouTube", className: "text-red-500" },
   { word: "Facebook", className: "text-blue-500" },
   { word: "Instagram", className: "text-pink-500" },
   { word: "X", className: "text-zinc-900 dark:text-white" },
@@ -111,7 +110,7 @@ export default function HomePage() {
           delay="500ms"
           tilt="-6deg"
         >
-          <YouTubeIcon className="size-7" /> YouTube
+          <ArrowDownToLine className="size-6 text-fuchsia-500" /> HD MP4
         </FloatingCard>
         <FloatingCard
           className="right-[7%] top-[18%]"
@@ -156,12 +155,12 @@ export default function HomePage() {
             style={vars({ "--delay": "240ms" })}
           >
             <span className="sr-only">
-              Save videos from YouTube, Facebook, Instagram and X in seconds.
+              Save videos from Facebook, Instagram and X in seconds.
             </span>
             <span aria-hidden>
               Save videos in seconds from{" "}
               <span className="ticker text-left font-semibold">
-                <span className="ticker-track">
+                <span className="ticker-track ticker-3">
                   {[...tickerWords, tickerWords[0]].map((t, i) => (
                     <span key={i} className={t.className}>
                       {t.word}
@@ -170,7 +169,7 @@ export default function HomePage() {
                 </span>
               </span>
             </span>
-            <span className="block">On your phone or computer, in up to 1080p.</span>
+            <span className="block">On your phone or computer, in HD.</span>
           </p>
 
           <div className="rise-in mt-10" style={vars({ "--delay": "360ms" })}>

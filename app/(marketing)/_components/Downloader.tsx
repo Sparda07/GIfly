@@ -13,9 +13,11 @@ import {
   downloadHref,
   fetchVideo,
   getTicket,
+  OFFLINE_MESSAGE,
   type FetchedVideo,
 } from "@/lib/download/client";
 import { isTicketFresh } from "@/lib/download/freshness";
+import { resolveVideo, type ResolvedVideo } from "@/lib/download/resolve";
 import { formatDuration } from "@/lib/format";
 import {
   detectPlatform,
@@ -23,13 +25,20 @@ import {
   type Platform,
 } from "@/lib/platform/detect";
 
+/** Facebook, Instagram and X resolve on Vercel; YouTube needs the media worker (not hosted yet). */
+type Ready =
+  | { source: "direct"; video: ResolvedVideo; selected: number }
+  | { source: "worker"; video: FetchedVideo; selected: number };
+
 type State =
   | { kind: "idle" }
   | { kind: "loading" }
-  | { kind: "ready"; video: FetchedVideo; quality: number }
+  | ({ kind: "ready" } & Ready)
   | { kind: "error"; message: string };
 
 const PLATFORMS = Object.keys(PLATFORM_LABELS) as Platform[];
+const YOUTUBE_SOON =
+  "YouTube downloads are coming soon. Try a Facebook, Instagram or X link.";
 
 export default function Downloader() {
   const [url, setUrl] = useState("");
@@ -45,7 +54,7 @@ export default function Downloader() {
       setState({
         kind: "error",
         message: url.trim()
-          ? "This link isn't supported. Try YouTube, Facebook, Instagram or X."
+          ? "This link isn't supported. Try Facebook, Instagram or X."
           : "Paste a video link first.",
       });
       return;
@@ -54,12 +63,24 @@ export default function Downloader() {
     setState({ kind: "loading" });
     setStarted(false);
     try {
-      const video = await fetchVideo(url);
-      if (video.qualities.length === 0)
-        throw new Error("No downloadable video was found at this link.");
-      setState({ kind: "ready", video, quality: video.qualities[0] });
+      if (detected === "youtube") {
+        const video = await fetchVideo(url);
+        if (video.qualities.length === 0)
+          throw new Error("No downloadable video was found at this link.");
+        setState({ kind: "ready", source: "worker", video, selected: 0 });
+      } else {
+        const video = await resolveVideo(url);
+        setState({ kind: "ready", source: "direct", video, selected: 0 });
+      }
     } catch (error) {
-      setState({ kind: "error", message: (error as Error).message });
+      const message = (error as Error).message;
+      setState({
+        kind: "error",
+        message:
+          detected === "youtube" && message === OFFLINE_MESSAGE
+            ? YOUTUBE_SOON
+            : message,
+      });
     }
   }
 
@@ -74,6 +95,13 @@ export default function Downloader() {
       // Clipboard permission denied: the user can still paste manually.
     }
   }
+
+  const labels =
+    state.kind !== "ready"
+      ? []
+      : state.source === "direct"
+        ? state.video.formats.map((f) => f.label)
+        : state.video.qualities.map((q) => `${q}p`);
 
   return (
     <div className="mx-auto w-full max-w-2xl text-left">
@@ -151,6 +179,7 @@ export default function Downloader() {
             }`}
           >
             {PLATFORM_LABELS[p]}
+            {p === "youtube" && <span className="ml-1 opacity-60">· soon</span>}
           </li>
         ))}
       </ul>
@@ -163,7 +192,7 @@ export default function Downloader() {
         )}
 
         {state.kind === "ready" && (
-          <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-zinc-900/10 bg-white p-4 sm:flex-row dark:border-white/10 dark:bg-white/[0.04]">
+          <div className="rise-in mt-6 flex flex-col gap-4 rounded-2xl border border-zinc-900/10 bg-white p-4 sm:flex-row dark:border-white/10 dark:bg-white/[0.04]">
             {state.video.thumbnail && (
               // eslint-disable-next-line @next/next/no-img-element -- remote thumbnails from many hosts; next/image would need a proxy
               <img
@@ -185,64 +214,124 @@ export default function Downloader() {
                 </p>
               ) : null}
 
-              <div
-                className="mt-3 flex flex-wrap gap-2"
-                role="radiogroup"
-                aria-label="Quality"
-              >
-                {state.video.qualities.map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    role="radio"
-                    aria-checked={state.quality === q}
-                    onClick={() => setState({ ...state, quality: q })}
-                    className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
-                      state.quality === q
-                        ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
-                        : "border-zinc-900/10 hover:border-zinc-900/30 dark:border-white/10 dark:hover:border-white/30"
-                    }`}
-                  >
-                    {q}p
-                  </button>
-                ))}
-              </div>
+              {labels.length > 1 && (
+                <div
+                  className="mt-3 flex flex-wrap gap-2"
+                  role="radiogroup"
+                  aria-label="Quality"
+                >
+                  {labels.map((label, i) => (
+                    <button
+                      key={label}
+                      type="button"
+                      role="radio"
+                      aria-checked={state.selected === i}
+                      onClick={() => {
+                        setStarted(false);
+                        setState({ ...state, selected: i });
+                      }}
+                      className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+                        state.selected === i
+                          ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900"
+                          : "border-zinc-900/10 hover:border-zinc-900/30 dark:border-white/10 dark:hover:border-white/30"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
-              <a
-                href={downloadHref(state.video.ticket, state.quality)}
-                download
-                rel="nofollow"
-                onClick={async (e) => {
-                  setStarted(true);
-                  if (isTicketFresh(state.video.ticket.token)) return;
-                  // The page sat open too long: get a fresh link instead of hitting an expired one.
-                  e.preventDefault();
-                  try {
-                    const ticket = await getTicket(state.video.ticket.url);
-                    setState({ ...state, video: { ...state.video, ticket } });
-                    window.location.href = downloadHref(ticket, state.quality);
-                  } catch (error) {
-                    setState({
-                      kind: "error",
-                      message: (error as Error).message,
-                    });
+              {state.source === "direct" ? (
+                <>
+                  <a
+                    href={state.video.formats[state.selected].url}
+                    download
+                    target="_blank"
+                    rel="noreferrer noopener nofollow"
+                    onClick={() => setStarted(true)}
+                    className={downloadButton}
+                  >
+                    <ArrowDownToLine className="size-4" aria-hidden /> Download
+                    MP4
+                    {labels.length > 1 ? ` · ${labels[state.selected]}` : ""}
+                  </a>
+                  {started && (
+                    <p className="mt-2 text-xs leading-5 text-zinc-500">
+                      If the video opens in a new tab instead of saving: on a
+                      phone, tap ⋮ or the share icon → Download. On a computer,
+                      right-click the video → Save video as.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <WorkerDownload
+                  video={state.video}
+                  height={state.video.qualities[state.selected]}
+                  onTicket={(ticket) =>
+                    setState({ ...state, video: { ...state.video, ticket } })
                   }
-                }}
-                className="mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-zinc-700 sm:self-start dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-              >
-                <ArrowDownToLine className="size-4" aria-hidden /> Download MP4
-                · {state.quality}p
-              </a>
-              {started && (
-                <p className="mt-2 text-xs text-zinc-500">
-                  Preparing your file — the download starts in a few seconds.
-                  Bigger videos take longer.
-                </p>
+                  onError={(message) => setState({ kind: "error", message })}
+                  onStart={() => setStarted(true)}
+                  started={started}
+                />
               )}
             </div>
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+const downloadButton =
+  "mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-zinc-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-zinc-700 sm:self-start dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200";
+
+function WorkerDownload({
+  video,
+  height,
+  onTicket,
+  onError,
+  onStart,
+  started,
+}: {
+  video: FetchedVideo;
+  height: number;
+  onTicket: (ticket: FetchedVideo["ticket"]) => void;
+  onError: (message: string) => void;
+  onStart: () => void;
+  started: boolean;
+}) {
+  return (
+    <>
+      <a
+        href={downloadHref(video.ticket, height)}
+        download
+        rel="nofollow"
+        onClick={async (e) => {
+          onStart();
+          if (isTicketFresh(video.ticket.token)) return;
+          // The page sat open too long: get a fresh link instead of hitting an expired one.
+          e.preventDefault();
+          try {
+            const ticket = await getTicket(video.ticket.url);
+            onTicket(ticket);
+            window.location.href = downloadHref(ticket, height);
+          } catch (error) {
+            onError((error as Error).message);
+          }
+        }}
+        className={downloadButton}
+      >
+        <ArrowDownToLine className="size-4" aria-hidden /> Download MP4 ·{" "}
+        {height}p
+      </a>
+      {started && (
+        <p className="mt-2 text-xs text-zinc-500">
+          Preparing your file — the download starts in a few seconds. Bigger
+          videos take longer.
+        </p>
+      )}
+    </>
   );
 }
