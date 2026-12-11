@@ -1,13 +1,15 @@
-export default async function AuthLayout({
-    children,
-}: {
-    children: React.ReactNode
-}) {
-    return (
-        <div className="min-h-screen flex flex-col justify-center items-center">
+import type { ReactNode } from "react";
+import { ClerkProvider } from "@clerk/nextjs";
 
-            {children}
+import Logo from "@/components/site/Logo";
 
-        </div>
-    )
+export default function AuthLayout({ children }: { children: ReactNode }) {
+  return (
+    <ClerkProvider>
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-10">
+        <Logo />
+        {children}
+      </main>
+    </ClerkProvider>
+  );
 }

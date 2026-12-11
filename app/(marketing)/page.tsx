@@ -1,470 +1,275 @@
-"use client";
-
 import Link from "next/link";
-import dynamic from "next/dynamic";
-import { useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import {
+  ArrowDownToLine,
+  ArrowRight,
+  Crop,
+  Gauge,
+  Scissors,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+} from "lucide-react";
 
-import { createJob } from "@/app/action/jobs";
-import { isValidUrl } from "@/lib/validators/url";
-import { detectPlatform } from "@/lib/platform/detect";
+import {
+  FacebookIcon,
+  InstagramIcon,
+  XIcon,
+} from "@/components/site/PlatformIcons";
+import Downloader from "./_components/Downloader";
 
-import { usePlatformTheme } from "./_context/PlatformThemeContext";
-import { useTheme } from "./_context/ThemeContext";
-const ThreeDMarquee = dynamic(
-  () =>
-    import("./_components/ContactAnimations").then(
-      (module) => module.ThreeDMarquee
-    ),
+const features = [
   {
-    ssr: false,
-    loading: () => (
-      <div
-        aria-hidden="true"
-        className="h-[420px] w-full animate-pulse rounded-2xl bg-black/[0.03] dark:bg-white/[0.03]"
-      />
-    ),
-  }
-);
+    Icon: Gauge,
+    title: "HD quality",
+    text: "Get the best quality the post offers, with video and sound together in one MP4.",
+  },
+  {
+    Icon: Smartphone,
+    title: "Phone, tablet or PC",
+    text: "Works in any browser. The file saves straight to your device.",
+  },
+  {
+    Icon: ShieldCheck,
+    title: "No sign-up",
+    text: "Paste a link and download. No account, no app, no watermark.",
+  },
+];
 
-const platformBackgrounds = {
-  default: "#faf7ff",
-  youtube: "#fff3f3",
-  instagram: "#fff2fa",
-  reddit: "#fff6ee",
-  x: "#f5f5f7",
-};
+const steps = [
+  {
+    n: "1",
+    title: "Copy the link",
+    text: "Tap Share → Copy link on Facebook, Instagram or X.",
+  },
+  {
+    n: "2",
+    title: "Paste & pick quality",
+    text: "Paste it above and pick a quality if there's more than one.",
+  },
+  { n: "3", title: "Save the video", text: "Hit Download MP4. That's it." },
+];
+
+const tickerWords = [
+  { word: "Facebook", className: "text-blue-500" },
+  { word: "Instagram", className: "text-pink-500" },
+  { word: "X", className: "text-zinc-900 dark:text-white" },
+];
+
+/** `--delay` / `--tilt` feed the CSS animations in globals.css. */
+const vars = (v: Record<string, string>) => v as CSSProperties;
+
+function FloatingCard({
+  className,
+  delay,
+  tilt,
+  children,
+}: {
+  className: string;
+  delay: string;
+  tilt: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      aria-hidden
+      className={`rise-in pointer-events-none absolute hidden lg:block ${className}`}
+      style={vars({ "--delay": delay })}
+    >
+      <div
+        className="float-y flex items-center gap-2.5 rounded-2xl border border-zinc-900/[0.08] bg-white/80 px-3.5 py-2.5 text-sm font-semibold shadow-xl shadow-zinc-900/[0.06] backdrop-blur dark:border-white/10 dark:bg-white/[0.06] dark:shadow-black/30"
+        style={vars({ "--delay": delay, "--tilt": tilt })}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export default function HomePage() {
-  const { platform } = usePlatformTheme();
-  const { darkMode } = useTheme();
-
-  // URL STATE
-  const [url, setUrl] = useState("");
-  const [error, setError] = useState("");
-  const [detectedPlatform, setDetectedPlatform] = useState("");
-
-  // LOADING STATE
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // HANDLE URL SUBMIT
-  const handleSubmit = async () => {
-    setError("");
-    setDetectedPlatform("");
-
-    // Check empty input
-    if (!url.trim()) {
-      setError("Please enter a video URL.");
-      return;
-    }
-
-    // Check valid URL
-    if (!isValidUrl(url)) {
-      setError("Please enter a valid URL.");
-      return;
-    }
-
-    // Detect platform
-    const detected = detectPlatform(url);
-
-    // Check supported platform
-    if (detected === "other") {
-      setError("This platform is not supported yet.");
-      return;
-    }
-
-    setDetectedPlatform(detected);
-    setIsSubmitting(true);
-
-    try {
-      // Create database job
-      const result = await createJob(url, detected);
-
-      if (!result.success) {
-        throw new Error(result.error);
-      }
-
-      if (!result.job) {
-        throw new Error("Failed to create job.");
-      }
-
-      console.log("Job created successfully:", result.job);
-    } catch (error) {
-      console.error("Failed to create job:", error);
-
-      setDetectedPlatform("");
-      setError(
-        error instanceof Error
-          ? error.message
-          : "Something went wrong. Please try again."
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   return (
-    <main
-      className={`min-h-[calc(100vh-72px)] transition-colors duration-1000 ease-in-out ${
-        darkMode ? "text-white" : "text-neutral-950"
-      }`}
-      style={{
-        backgroundColor: darkMode
-          ? "#111014"
-          : platformBackgrounds[platform],
-      }}
-    >
+    <main>
       {/* HERO */}
-      <section className="relative overflow-hidden">
-        <div className="mx-auto flex min-h-[calc(100vh-72px)] max-w-[1400px] items-center px-5 py-20 sm:px-8 lg:py-28">
-          <div className="mx-auto w-full max-w-5xl text-center">
-            {/* Badge */}
-            <div
-              className={`mb-7 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium shadow-sm backdrop-blur-sm transition-colors duration-700 ${
-                darkMode
-                  ? "border-white/10 bg-white/[0.05] text-neutral-400"
-                  : "border-purple-200/60 bg-white/60 text-neutral-500"
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  darkMode ? "bg-purple-400" : "bg-purple-500"
-                }`}
-              />
+      <section id="download" className="relative scroll-mt-16 overflow-hidden">
+        {/* Aurora */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-[-14rem] flex justify-center"
+        >
+          <div className="blob-a h-[30rem] w-[40rem] rounded-full bg-violet-500/25 blur-3xl" />
+          <div className="blob-b -ml-48 mt-16 h-[26rem] w-[34rem] rounded-full bg-pink-500/20 blur-3xl" />
+        </div>
+        {/* Grid */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgb(127_127_127/0.07)_1px,transparent_1px),linear-gradient(to_bottom,rgb(127_127_127/0.07)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_70%)]"
+        />
 
-              Turn online videos into GIFs
-            </div>
+        <FloatingCard
+          className="left-[6%] top-[22%]"
+          delay="500ms"
+          tilt="-6deg"
+        >
+          <ArrowDownToLine className="size-6 text-fuchsia-500" /> HD MP4
+        </FloatingCard>
+        <FloatingCard
+          className="right-[7%] top-[18%]"
+          delay="650ms"
+          tilt="5deg"
+        >
+          <InstagramIcon className="size-7" /> Instagram
+        </FloatingCard>
+        <FloatingCard className="left-[9%] top-[62%]" delay="800ms" tilt="4deg">
+          <FacebookIcon className="size-7" /> Facebook
+        </FloatingCard>
+        <FloatingCard
+          className="right-[10%] top-[58%]"
+          delay="950ms"
+          tilt="-4deg"
+        >
+          <XIcon className="size-6" /> X
+        </FloatingCard>
 
-            {/* Heading */}
-            <h1
-              className={`text-5xl font-bold tracking-[-0.055em] transition-colors duration-700 sm:text-6xl lg:text-7xl ${
-                darkMode ? "text-white" : "text-neutral-950"
-              }`}
-            >
-              Paste the Link.
-              <br />
+        <div className="relative mx-auto max-w-6xl px-4 pb-20 pt-16 text-center sm:px-6 sm:pb-28 sm:pt-24">
+          <p
+            className="rise-in mx-auto inline-flex items-center gap-2 rounded-full border border-zinc-900/10 bg-white/70 px-3.5 py-1.5 text-xs font-medium text-zinc-600 backdrop-blur dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
+            style={vars({ "--delay": "0ms" })}
+          >
+            <span className="relative flex size-2">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+            </span>
+            Free · No sign-up · No watermark
+          </p>
 
-              <span className="bg-gradient-to-r from-purple-500 via-fuchsia-500 to-pink-500 bg-clip-text text-transparent">
-                Get Your Desired File.
+          <h1
+            className="rise-in mx-auto mt-6 max-w-4xl text-[2.6rem] font-bold leading-[1.05] tracking-tight text-balance sm:text-6xl lg:text-7xl"
+            style={vars({ "--delay": "120ms" })}
+          >
+            Download any video.{" "}
+            <span className="text-shimmer">Make perfect GIFs.</span>
+          </h1>
+
+          <p
+            className="rise-in mx-auto mt-5 max-w-xl text-base text-zinc-600 sm:text-lg dark:text-zinc-400"
+            style={vars({ "--delay": "240ms" })}
+          >
+            <span className="sr-only">
+              Save videos from Facebook, Instagram and X in seconds.
+            </span>
+            <span aria-hidden>
+              Save videos in seconds from{" "}
+              <span className="ticker text-left font-semibold">
+                <span className="ticker-track ticker-3">
+                  {[...tickerWords, tickerWords[0]].map((t, i) => (
+                    <span key={i} className={t.className}>
+                      {t.word}
+                    </span>
+                  ))}
+                </span>
               </span>
-            </h1>
+            </span>
+            <span className="block">On your phone or computer, in HD.</span>
+          </p>
 
-            {/* Description */}
-            <p
-              className={`mx-auto mt-7 max-w-2xl text-base leading-7 transition-colors duration-700 sm:text-lg ${
-                darkMode ? "text-neutral-400" : "text-neutral-500"
-              }`}
-            >
-              Paste a video link from your favorite platform and turn it into
-              a downloadable file with GIFLY.
-            </p>
-
-            {/* URL INPUT */}
-            <div className="mx-auto mt-10 max-w-2xl">
-              <div
-                className={`flex flex-col gap-3 rounded-2xl border p-2 backdrop-blur-xl transition-all duration-700 sm:flex-row ${
-                  darkMode
-                    ? "border-white/10 bg-white/[0.05] shadow-[0_20px_60px_rgba(0,0,0,0.25)]"
-                    : "border-purple-200/50 bg-white/70 shadow-[0_20px_60px_rgba(120,80,180,0.10)]"
-                }`}
-              >
-                <input
-                  type="url"
-                  value={url}
-                  disabled={isSubmitting}
-                  onChange={(e) => {
-                    setUrl(e.target.value);
-
-                    if (error) {
-                      setError("");
-                    }
-
-                    if (detectedPlatform) {
-                      setDetectedPlatform("");
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      handleSubmit();
-                    }
-                  }}
-                  placeholder="Paste your video link here..."
-                  className={`h-12 flex-1 rounded-xl bg-transparent px-4 text-sm outline-none ${
-                    darkMode
-                      ? "text-white placeholder:text-neutral-500"
-                      : "text-neutral-900 placeholder:text-neutral-400"
-                  }`}
-                />
-
-                <button
-                  type="button"
-                  onClick={handleSubmit}
-                  disabled={isSubmitting}
-                  className="h-12 rounded-xl bg-neutral-950 px-7 text-sm font-semibold text-white transition-all duration-200 hover:bg-neutral-800 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
-                >
-                  {isSubmitting ? "Processing..." : "Get Started"}
-                </button>
-              </div>
-
-              {/* ERROR MESSAGE */}
-              {error && (
-                <p className="mt-2 px-2 text-left text-sm text-red-500">
-                  {error}
-                </p>
-              )}
-
-              {/* SUCCESS MESSAGE */}
-              {detectedPlatform && !error && (
-                <p className="mt-2 px-2 text-left text-sm text-green-600">
-                  Platform detected: {detectedPlatform}
-                </p>
-              )}
-            </div>
-
-            {/* Supported Platforms */}
-            <div className="mt-8">
-              <p
-                className={`text-xs font-medium uppercase tracking-[0.16em] transition-colors duration-700 ${
-                  darkMode ? "text-neutral-500" : "text-neutral-400"
-                }`}
-              >
-                Supported Platforms
-              </p>
-
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-                <PlatformBadge
-                  name="YouTube"
-                  active={platform === "youtube"}
-                  darkMode={darkMode}
-                />
-
-                <PlatformBadge
-                  name="Instagram"
-                  active={platform === "instagram"}
-                  darkMode={darkMode}
-                />
-
-                <PlatformBadge
-                  name="Reddit"
-                  active={platform === "reddit"}
-                  darkMode={darkMode}
-                />
-
-                <PlatformBadge
-                  name="X"
-                  active={platform === "x"}
-                  darkMode={darkMode}
-                />
-              </div>
-            </div>
-
-            {/* Read Docs */}
-            <div className="mt-10">
-              <Link
-                href="/docs"
-                className={`group inline-flex items-center gap-2 rounded-xl border px-5 py-3 text-sm font-medium backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md ${
-                  darkMode
-                    ? "border-white/10 bg-white/[0.04] text-neutral-400 hover:bg-white/[0.08] hover:text-white"
-                    : "border-purple-200/60 bg-white/50 text-neutral-600 hover:bg-white hover:text-neutral-950"
-                }`}
-              >
-                Read Docs
-
-                <svg
-                  className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                >
-                  <path
-                    d="M4 10h12M11 5l5 5-5 5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </Link>
-            </div>
-
-            <div className="mt-16 w-full">
-              <p
-                className={`mb-5 text-xs font-semibold uppercase tracking-[0.18em] ${
-                  darkMode ? "text-neutral-500" : "text-neutral-400"
-                }`}
-              >
-                Download inspiration
-              </p>
-              <ThreeDMarquee
-                className="h-[420px] max-w-5xl"
-                images={[
-                  "https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=970&q=80",
-                  "https://images.unsplash.com/photo-1611162618071-b39a2ec055fb?auto=format&fit=crop&w=970&q=80",
-                  "https://images.unsplash.com/photo-1611162616305-c69b3fa7fbe0?auto=format&fit=crop&w=970&q=80",
-                  "https://images.unsplash.com/photo-1611162617263-4ec3060a058e?auto=format&fit=crop&w=970&q=80",
-                  "https://images.unsplash.com/photo-1611162618479-ee3d24aaef0b?auto=format&fit=crop&w=970&q=80",
-                  "https://images.unsplash.com/photo-1611162616315-c69b3fa7fbe0?auto=format&fit=crop&w=970&q=80",
-                  "https://images.unsplash.com/photo-1611162617295-7a3d8b8b7f4e?auto=format&fit=crop&w=970&q=80",
-                  "https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=970&q=80",
-                ]}
-              />
-            </div>
+          <div className="rise-in mt-10" style={vars({ "--delay": "360ms" })}>
+            <Downloader />
           </div>
         </div>
       </section>
 
-      {/* PLATFORM INFO */}
-      <section
-        className={`border-t transition-colors duration-700 ${
-          darkMode
-            ? "border-white/[0.06]"
-            : "border-purple-200/40"
-        }`}
-      >
-        <div className="mx-auto max-w-[1400px] px-5 py-20 sm:px-8">
-          <div className="mx-auto max-w-3xl text-center">
-            <p
-              className={`text-xs font-semibold uppercase tracking-[0.18em] ${
-                darkMode
-                  ? "text-neutral-500"
-                  : "text-neutral-400"
-              }`}
-            >
-              One simple workflow
-            </p>
-
-            <h2
-              className={`mt-4 text-3xl font-bold tracking-[-0.04em] transition-colors duration-700 sm:text-4xl ${
-                darkMode
-                  ? "text-white"
-                  : "text-neutral-950"
-              }`}
-            >
-              One link. One click. Your file.
-            </h2>
-
-            <p
-              className={`mt-5 text-base leading-7 transition-colors duration-700 ${
-                darkMode
-                  ? "text-neutral-400"
-                  : "text-neutral-500"
-              }`}
-            >
-              GIFLY keeps the process simple. Choose your platform, paste your
-              link, and let GIFLY handle the rest.
+      {/* FEATURES */}
+      <section className="mx-auto grid max-w-6xl gap-4 px-4 sm:grid-cols-3 sm:px-6">
+        {features.map(({ Icon, title, text }) => (
+          <div
+            key={title}
+            className="scroll-reveal group relative rounded-2xl border border-zinc-900/[0.08] bg-white p-6 transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:border-fuchsia-500/30 hover:shadow-xl hover:shadow-fuchsia-500/[0.07] dark:border-white/[0.08] dark:bg-white/[0.03] dark:hover:border-fuchsia-400/30"
+          >
+            <span className="grid size-11 place-items-center rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-pink-500 text-white shadow-lg shadow-fuchsia-500/25 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6">
+              <Icon className="size-5" aria-hidden />
+            </span>
+            <h2 className="mt-4 font-semibold">{title}</h2>
+            <p className="mt-1.5 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+              {text}
             </p>
           </div>
+        ))}
+      </section>
 
-          <div className="mx-auto mt-12 grid max-w-5xl gap-5 md:grid-cols-3">
-            <StepCard
-              number="01"
-              title="Paste your link"
-              description="Start with a link from YouTube, Instagram, Reddit, or X."
-              darkMode={darkMode}
-            />
+      {/* HOW IT WORKS */}
+      <section className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
+        <h2 className="scroll-reveal text-center text-3xl font-bold tracking-tight sm:text-4xl">
+          How it works
+        </h2>
+        <div className="relative mt-12">
+          <div
+            aria-hidden
+            className="absolute left-[16%] right-[16%] top-[1.125rem] hidden h-px bg-gradient-to-r from-violet-500/0 via-fuchsia-500/50 to-pink-500/0 sm:block"
+          />
+          <ol className="relative grid gap-8 sm:grid-cols-3 sm:gap-6">
+            {steps.map((s) => (
+              <li
+                key={s.n}
+                className="scroll-reveal relative flex flex-col items-center text-center"
+              >
+                <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-pink-500 text-sm font-bold text-white shadow-lg shadow-fuchsia-500/30 ring-4 ring-[#fafafa] dark:ring-[#0b0a0f]">
+                  {s.n}
+                </span>
+                <h3 className="mt-4 font-semibold">{s.title}</h3>
+                <p className="mt-1 max-w-xs text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+                  {s.text}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
 
-            <StepCard
-              number="02"
-              title="Choose your output"
-              description="Tell GIFLY what you want to create from your video."
-              darkMode={darkMode}
-            />
-
-            <StepCard
-              number="03"
-              title="Get your file"
-              description="GIFLY processes your request and gives you the result."
-              darkMode={darkMode}
-            />
+      {/* GIF MAKER BAND */}
+      <section className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
+        <div className="scroll-reveal relative overflow-hidden rounded-3xl bg-zinc-900 px-6 py-12 text-white sm:px-12 sm:py-16 dark:bg-white/[0.04] dark:ring-1 dark:ring-white/10">
+          <div
+            aria-hidden
+            className="blob-a pointer-events-none absolute -right-24 -top-24 size-80 rounded-full bg-gradient-to-br from-violet-500/40 via-fuchsia-500/30 to-pink-500/30 blur-3xl"
+          />
+          <div className="relative flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-xl">
+              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-fuchsia-300">
+                GIF Maker
+              </p>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+                Turn any clip into a crisp, HD GIF.
+              </h2>
+              <p className="mt-3 text-zinc-300">
+                Upload a video or paste a link, trim the moment, crop the frame,
+                and export a smooth, high-quality GIF. Everything runs in your
+                browser.
+              </p>
+              <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-zinc-300">
+                <li className="flex items-center gap-2">
+                  <Scissors className="size-4" aria-hidden /> Trim
+                </li>
+                <li className="flex items-center gap-2">
+                  <Crop className="size-4" aria-hidden /> Crop
+                </li>
+                <li className="flex items-center gap-2">
+                  <Sparkles className="size-4" aria-hidden /> HD palette
+                </li>
+              </ul>
+            </div>
+            <Link
+              href="/dashboard"
+              className="group inline-flex h-12 items-center justify-center gap-2 self-start rounded-xl bg-white px-6 font-semibold text-zinc-900 transition-colors hover:bg-zinc-200 lg:self-auto"
+            >
+              Open GIF Maker{" "}
+              <ArrowRight
+                className="size-4 transition-transform group-hover:translate-x-1"
+                aria-hidden
+              />
+            </Link>
           </div>
         </div>
       </section>
     </main>
-  );
-}
-
-function PlatformBadge({
-  name,
-  active,
-  darkMode,
-}: {
-  name: string;
-  active: boolean;
-  darkMode: boolean;
-}) {
-  return (
-    <span
-      className={`
-        rounded-full
-        border
-        px-4
-        py-2
-        text-xs
-        font-medium
-        transition-all
-        duration-500
-        ${
-          active
-            ? darkMode
-              ? "border-white/10 bg-white/10 text-white shadow-sm"
-              : "border-purple-200 bg-white text-neutral-950 shadow-sm"
-            : darkMode
-              ? "border-white/[0.06] bg-white/[0.04] text-neutral-500"
-              : "border-black/[0.06] bg-white/40 text-neutral-400"
-        }
-      `}
-    >
-      {name}
-    </span>
-  );
-}
-
-function StepCard({
-  number,
-  title,
-  description,
-  darkMode,
-}: {
-  number: string;
-  title: string;
-  description: string;
-  darkMode: boolean;
-}) {
-  return (
-    <div
-      className={`rounded-2xl border p-6 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 ${
-        darkMode
-          ? "border-white/[0.06] bg-white/[0.04] hover:bg-white/[0.07] hover:shadow-[0_15px_40px_rgba(0,0,0,0.20)]"
-          : "border-purple-200/40 bg-white/50 hover:bg-white hover:shadow-[0_15px_40px_rgba(120,80,180,0.08)]"
-      }`}
-    >
-      <span
-        className={`text-xs font-semibold tracking-[0.15em] ${
-          darkMode
-            ? "text-neutral-500"
-            : "text-neutral-400"
-        }`}
-      >
-        {number}
-      </span>
-
-      <h3
-        className={`mt-5 text-lg font-semibold tracking-[-0.02em] ${
-          darkMode
-            ? "text-white"
-            : "text-neutral-950"
-        }`}
-      >
-        {title}
-      </h3>
-
-      <p
-        className={`mt-3 text-sm leading-6 ${
-          darkMode
-            ? "text-neutral-400"
-            : "text-neutral-500"
-        }`}
-      >
-        {description}
-      </p>
-    </div>
   );
 }

@@ -7,15 +7,17 @@ const nextConfig: NextConfig = {
     agentUpgrade: "security",
   },
   cacheComponents: true,
-  partialPrefetching: true,
-  images: {
-    remotePatterns: [
+  // On Vercel, /api/resolve is a Python function (api/resolve.py). Locally, `npm run dev:py` serves it.
+  async rewrites() {
+    if (process.env.NODE_ENV !== "development") return [];
+    return [
       {
-        protocol: "https",
-        hostname: "images.unsplash.com",
+        source: "/api/resolve",
+        destination: "http://127.0.0.1:5328/api/resolve",
       },
-    ],
+    ];
   },
+  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {
